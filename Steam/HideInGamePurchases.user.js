@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Hide In-Game Purchases
 // @namespace    local.steam.hideingamepurchases
-// @version      1.0.0
+// @version      1.1.0
 // @description  Hides (or dims) games with in-game purchases on the Steam store and warns on their store pages
 // @match        https://store.steampowered.com/*
 // @grant        GM_getValue
@@ -39,6 +39,18 @@
     const HIDDEN_CLASS = 'tm-steam-iap-hidden';
     const DIMMED_CLASS = 'tm-steam-iap-dimmed';
     const CHECKED_ATTRIBUTE = 'data-tm-iap-checked';
+    const CARD_ATTRIBUTE = 'data-tm-iap-card';
+
+    // Pages rendered by Steam's newer React front end. Their tiles carry no
+    // data-ds-appid, so games are found through their /app/<id> links instead
+    const LINK_SCAN_PATHS = /^\/(category|sale|tags|developer|publisher|franchise|curator)\//;
+    const APP_LINK_SELECTOR = 'a[href*="/app/"]';
+    const APP_LINK_PATTERN = /^\/app\/(\d+)/;
+
+    // How far up from a link the script may walk to find the game's card.
+    // If no boundary to a neighbouring game is found within this depth,
+    // nothing is hidden (safer than hiding a whole section)
+    const MAX_CARD_DEPTH = 10;
 
     let mode = GM_getValue(MODE_KEY, 'hide');
     if (!MODES.includes(mode)) {
@@ -212,13 +224,29 @@
         for (const entry of entries) {
             if (entry.isIntersecting) {
                 intersectionObserver.unobserve(entry.target);
-                CheckItem(entry.target);
+
+                if (entry.target.hasAttribute('data-ds-appid')) {
+                    CheckItem(entry.target);
+                }
+                else {
+                    CheckLink(entry.target);
+                }
             }
         }
 
     }, { rootMargin: '1500px 0px' });
 
     function ScanPage() {
+
+        ScanTiles();
+
+        if (LINK_SCAN_PATHS.test(location.pathname)) {
+            ValidateCards();
+            ScanLinks();
+        }
+    }
+
+    function ScanTiles() {
 
         for (const item of document.querySelectorAll(ITEM_SELECTOR)) {
 
@@ -261,6 +289,148 @@
         }
 
         item.classList.add(mode === 'hide' ? HIDDEN_CLASS : DIMMED_CLASS);
+    }
+
+    // ---------------------------------------------------------------------
+    // React store pages (category, sale, tag, developer, ... pages)
+    // ---------------------------------------------------------------------
+
+    // Returns the app id a link points to, or null for anything that is not
+    // a store app link (e.g. community or external links)
+    function GetLinkAppId(link) {
+
+        let url;
+        try {
+            url = new URL(link.href, location.href);
+        }
+        catch {
+            return null;
+        }
+
+        if (url.hostname !== location.hostname) {
+            return null;
+        }
+
+        const match = url.pathname.match(APP_LINK_PATTERN);
+
+        return match ? match[1] : null;
+    }
+
+    // All app ids linked within an element (including the element itself)
+    function GetAppIdsWithin(element) {
+
+        const appIds = new Set();
+        const links = [...element.querySelectorAll(APP_LINK_SELECTOR)];
+
+        if (element.matches(APP_LINK_SELECTOR)) {
+            links.push(element);
+        }
+
+        for (const link of links) {
+            const appId = GetLinkAppId(link);
+            if (appId) {
+                appIds.add(appId);
+            }
+        }
+
+        return appIds;
+    }
+
+    // The card is the outermost ancestor that only links to this one game.
+    // Its parent is the first element that also contains other games
+    function FindCard(link, appId) {
+
+        let card = link;
+
+        for (let depth = 0; depth < MAX_CARD_DEPTH; depth++) {
+
+            const parent = card.parentElement;
+            if (!parent || parent === document.body) {
+                return null;
+            }
+
+            const appIds = GetAppIdsWithin(parent);
+            if (appIds.size !== 1 || !appIds.has(appId)) {
+                return card;
+            }
+
+            card = parent;
+        }
+
+        return null;
+    }
+
+    function ScanLinks() {
+
+        for (const link of document.querySelectorAll(APP_LINK_SELECTOR)) {
+
+            // Classic tiles are handled by ScanTiles
+            if (link.closest('[data-ds-appid]')) {
+                continue;
+            }
+
+            const appId = GetLinkAppId(link);
+            if (!appId) {
+                continue;
+            }
+
+            // The attribute stores the app id, so a link that React reuses
+            // for a different game gets checked again
+            if (link.getAttribute(CHECKED_ATTRIBUTE) === appId) {
+                continue;
+            }
+
+            link.setAttribute(CHECKED_ATTRIBUTE, appId);
+
+            const cached = GetCachedResult(appId);
+            if (cached !== undefined) {
+                ApplyLinkResult(link, appId, cached);
+                continue;
+            }
+
+            intersectionObserver.observe(link);
+        }
+    }
+
+    async function CheckLink(link) {
+
+        const appId = GetLinkAppId(link);
+        if (!appId) {
+            return;
+        }
+
+        const hasIap = await LookupApp(appId);
+
+        ApplyLinkResult(link, appId, hasIap);
+    }
+
+    function ApplyLinkResult(link, appId, hasIap) {
+
+        // The link may have been re-rendered for another game meanwhile
+        if (hasIap !== true || !link.isConnected || GetLinkAppId(link) !== appId) {
+            return;
+        }
+
+        const card = FindCard(link, appId);
+        if (!card) {
+            return;
+        }
+
+        card.classList.add(mode === 'hide' ? HIDDEN_CLASS : DIMMED_CLASS);
+        card.setAttribute(CARD_ATTRIBUTE, appId);
+    }
+
+    // React may reuse a hidden card's element for a different game,
+    // so cards that no longer show their game are restored
+    function ValidateCards() {
+
+        for (const card of document.querySelectorAll(`[${CARD_ATTRIBUTE}]`)) {
+
+            if (!GetAppIdsWithin(card).has(card.getAttribute(CARD_ATTRIBUTE))) {
+                card.classList.remove(HIDDEN_CLASS, DIMMED_CLASS);
+                card.removeAttribute(CARD_ATTRIBUTE);
+            }
+        }
     }
 
     function ReapplyMode() {
