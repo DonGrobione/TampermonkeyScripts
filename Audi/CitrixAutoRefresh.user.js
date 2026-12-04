@@ -1,7 +1,11 @@
 // ==UserScript==
 // @name         Audi Citrix Auto Refresh
 // @namespace    https://rgrsawin.audi.de/
-// @version      1.4.1
+// @version      1.4.2
+// @author       DonGrobione
+// @license      AGPL-3.0-only
+// @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
+// @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
 // @description  Periodically refreshes Citrix Workspace and automatically confirms the "Aktualisieren" (update) dialog.
 // @match        https://rgrsawin.audi.de/Citrix/RGRSAWinInternetWeb/*
 // @grant        none

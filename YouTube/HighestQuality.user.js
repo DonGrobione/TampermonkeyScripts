@@ -1,7 +1,11 @@
 // ==UserScript==
 // @name         YouTube Highest Quality
 // @namespace    local.youtube.highestquality
-// @version      1.1.1
+// @version      1.1.2
+// @author       DonGrobione
+// @license      AGPL-3.0-only
+// @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
+// @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
 // @description  Automatically selects the highest available video quality on YouTube
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*

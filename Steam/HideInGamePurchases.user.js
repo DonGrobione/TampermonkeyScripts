@@ -1,7 +1,11 @@
 // ==UserScript==
 // @name         Steam Hide In-Game Purchases
 // @namespace    local.steam.hideingamepurchases
-// @version      1.1.0
+// @version      1.1.1
+// @author       DonGrobione
+// @license      AGPL-3.0-only
+// @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
+// @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
 // @description  Hides (or dims) games with in-game purchases on the Steam store and warns on their store pages
 // @match        https://store.steampowered.com/*
 // @grant        GM_getValue

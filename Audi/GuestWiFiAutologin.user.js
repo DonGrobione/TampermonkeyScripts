@@ -1,7 +1,11 @@
 // ==UserScript==
 // @name         Audi Guest WiFi Auto-Login
 // @namespace    local.monzoon.autologin
-// @version      1.5.1
+// @version      1.5.2
+// @author       DonGrobione
+// @license      AGPL-3.0-only
+// @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
+// @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
 // @description  Automatically ticks the terms-of-service checkbox and logs in to the Monzoon guest WiFi
 // @match        https://*.monzoon.net/*
 // @match        http://*.monzoon.net/*

@@ -1,7 +1,11 @@
 // ==UserScript==
 // @name         ESP Portal Window Title
 // @namespace    local.esp-portal
-// @version      1.1
+// @version      1.1.1
+// @author       DonGrobione
+// @license      AGPL-3.0-only
+// @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
+// @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
 // @description  Sets a fixed window title on esp-portal.com so KeePass Auto-Type can reliably identify the window
 // @match        https://www.esp-portal.com/*
 // @match        https://esp-portal.com/*
