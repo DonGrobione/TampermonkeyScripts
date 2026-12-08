@@ -6,8 +6,7 @@ A collection of my [Tampermonkey](https://www.tampermonkey.net/) userscripts.
 
 | Script | Purpose | Install |
 |---|---|---|
-| [CitrixAutoRefresh.user.js](Audi/CitrixAutoRefresh.user.js) | Periodically refreshes the Citrix Workspace page to prevent session logout | [Install](https://github.com/DonGrobione/TapermonkeyScripts/raw/refs/heads/main/Audi/CitrixAutoRefresh.user.js) |
-| [GuestWiFiAutologin.user.js](Audi/GuestWiFiAutologin.user.js) | Automatically accepts the TOS checkbox and submits the login form on the Monzoon guest WiFi captive portal (deployed at Audi sites) | [Install](https://github.com/DonGrobione/TapermonkeyScripts/raw/refs/heads/main/Audi/GuestWiFiAutologin.user.js) |
+| [GuestWiFiAutologin.user.js](Audi/GuestWiFiAutologin.user.js) | Automatically accepts the TOS checkbox and submits the login form on the Monzoon guest WiFi captive portal (deployed at Audi sites) | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/Audi/GuestWiFiAutologin.user.js) |
 | [HighestQuality.user.js](YouTube/HighestQuality.user.js) | Automatically selects the highest available video quality on YouTube | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/YouTube/HighestQuality.user.js) |
 | [HideInGamePurchases.user.js](Steam/HideInGamePurchases.user.js) | Hides (or dims) games with in-game purchases on the Steam store and shows a warning on their store pages | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/Steam/HideInGamePurchases.user.js) |
 | [ESP-Portal_name.user.js](ESP-Portal/ESP-Portal_name.user.js) | Sets a fixed window title on esp-portal.com so KeePass Auto-Type can reliably identify the window | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/ESP-Portal/ESP-Portal_name.user.js) |
@@ -24,7 +23,7 @@ The script keeps itself up to date automatically via the `@updateURL`/`@download
 
 This is a **private, non-commercial hobby project**. It is **not affiliated with or endorsed by** any company, website, or organization mentioned in or used by these scripts.
 
-- All trademarks and product names (e.g. "Audi", "Citrix Workspace", "YouTube", "Steam", "ESP Portal", "KeePass") belong to their respective owners and are used only to identify the sites these scripts work with.
+- All trademarks and product names (e.g. "Audi", "YouTube", "Steam", "ESP Portal", "KeePass") belong to their respective owners and are used only to identify the sites these scripts work with.
 - Using the scripts may violate a website's terms of service or your employer's IT policies — checking this is your responsibility.
 - **Not intended for business-critical use.** No warranty; use at your own risk. The author accepts no liability for any damages.
 
