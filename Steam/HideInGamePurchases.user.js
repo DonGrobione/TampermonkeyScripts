@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Hide In-Game Purchases
 // @namespace    local.steam.hideingamepurchases
-// @version      1.1.1
+// @version      1.1.2
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
@@ -516,7 +516,12 @@
                 pointer-events: none;
                 z-index: 5;
             }
+            .apphub_HeaderStandardTop:has(.tm-steam-iap-banner) .apphub_OtherSiteInfo {
+                margin-inline-start: 12px;
+            }
             .tm-steam-iap-banner {
+                /* New formatting context: shrinks beside the floated Community Hub button */
+                display: flow-root;
                 margin: 8px 0;
                 padding: 8px 12px;
                 background: #a33;
