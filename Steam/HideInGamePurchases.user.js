@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Hide In-Game Purchases
 // @namespace    local.steam.hideingamepurchases
-// @version      1.1.2
+// @version      1.2.0
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
@@ -223,6 +223,12 @@
     // tabs, recommendation lists, ...) carries a data-ds-appid attribute
     const ITEM_SELECTOR = `[data-ds-appid]:not([${CHECKED_ATTRIBUTE}])`;
 
+    // Elements that carry a data-ds-appid but are page layout, not game tiles.
+    // The home page takeover ad is an invisible link that reserves the
+    // banner's height, hiding it alone collapses the banner area. The
+    // takeover is handled as a whole by CheckTakeover instead
+    const IGNORED_ITEM_SELECTOR = '.home_page_takeover_link, .home_page_takeover_sizer';
+
     const intersectionObserver = new IntersectionObserver(entries => {
 
         for (const entry of entries) {
@@ -255,6 +261,10 @@
         for (const item of document.querySelectorAll(ITEM_SELECTOR)) {
 
             item.setAttribute(CHECKED_ATTRIBUTE, '');
+
+            if (item.closest(IGNORED_ITEM_SELECTOR)) {
+                continue;
+            }
 
             // Skip nested tiles, the outermost one is the visible card
             if (item.parentElement && item.parentElement.closest('[data-ds-appid]')) {
@@ -445,6 +455,62 @@
         for (const item of document.querySelectorAll(`.${oldClass}`)) {
             item.classList.replace(oldClass, newClass);
         }
+
+        if (takeoverHasIap) {
+            ApplyTakeoverResult(true);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Home page takeover ad
+    // ---------------------------------------------------------------------
+
+    // The takeover is spread over several elements (menu background,
+    // gradient overlay, video, static background and an invisible link
+    // that reserves its height). They are switched together through a
+    // class on the root element
+    const TAKEOVER_LINK_SELECTOR = '.home_page_takeover_sizer[data-ds-appid]';
+    const TAKEOVER_PARTS_SELECTOR = [
+        '.menu_takeover_background',
+        '.store_bg_overlay',
+        '#takeover_videos',
+        '.static_takeover_ctn',
+        '.home_page_takeover_link',
+    ].join(', ');
+    const TAKEOVER_HIDDEN_CLASS = 'tm-steam-iap-takeover-hidden';
+    const TAKEOVER_DIMMED_CLASS = 'tm-steam-iap-takeover-dimmed';
+
+    let takeoverHasIap = false;
+
+    async function CheckTakeover() {
+
+        const link = document.querySelector(TAKEOVER_LINK_SELECTOR);
+        if (!link) {
+            return;
+        }
+
+        const appId = link.getAttribute('data-ds-appid');
+        if (!/^\d+$/.test(appId)) {
+            return;
+        }
+
+        takeoverHasIap = await LookupApp(appId) === true;
+
+        ApplyTakeoverResult(takeoverHasIap);
+    }
+
+    function ApplyTakeoverResult(hasIap) {
+
+        const root = document.documentElement;
+
+        root.classList.toggle(TAKEOVER_HIDDEN_CLASS, hasIap && mode === 'hide');
+        root.classList.toggle(TAKEOVER_DIMMED_CLASS, hasIap && mode === 'dim');
+
+        // A hidden video would otherwise keep decoding in the background
+        const video = document.getElementById('home_video_desktop');
+        if (video && hasIap && mode === 'hide') {
+            video.pause();
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -516,6 +582,13 @@
                 pointer-events: none;
                 z-index: 5;
             }
+            .${TAKEOVER_HIDDEN_CLASS} :is(${TAKEOVER_PARTS_SELECTOR}) {
+                display: none !important;
+            }
+            .${TAKEOVER_DIMMED_CLASS} :is(${TAKEOVER_PARTS_SELECTOR}) {
+                opacity: 0.25 !important;
+                filter: grayscale(1);
+            }
             .apphub_HeaderStandardTop:has(.tm-steam-iap-banner) .apphub_OtherSiteInfo {
                 margin-inline-start: 12px;
             }
@@ -570,6 +643,7 @@
     InjectStyles();
     RegisterMenu();
     MarkAppPage();
+    CheckTakeover();
     ScanPage();
 
     // Steam loads more results dynamically (infinite scroll, carousels)
