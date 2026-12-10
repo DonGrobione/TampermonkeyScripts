@@ -1,14 +1,13 @@
-// Loads a userscript into a Playwright page without Tampermonkey: a small
-// GM_* shim is injected together with the script source after the page has
-// loaded, which matches @run-at document-idle
+// Generic helpers for loading a userscript into a Playwright page without
+// Tampermonkey: a small GM_* shim is injected together with the script source
+// after the page has loaded, which matches @run-at document-idle.
+// Site-specific mocks live next to this file (e.g. steam.js)
 
 const fs = require('fs');
 const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURES_DIR = path.resolve(__dirname, '..', 'fixtures');
-
-const IAP_CATEGORY_ID = 35;
 
 function ReadUserscript(relativePath) {
     return fs.readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
@@ -34,29 +33,32 @@ async function InjectUserscript(page, { script, values = {}, source } = {}) {
     await page.addScriptTag({ content: `${shim}\n${code}` });
 }
 
-// Serves fixture pages for store.steampowered.com and answers the
-// appdetails API. iapAppIds lists the apps that report category 35.
-// Returns the list of requested app ids
-async function MockSteam(page, { pages, iapAppIds = [] }) {
+function ReadFixture(fixturesDir, fixture) {
+    return fs.readFileSync(path.join(FIXTURES_DIR, fixturesDir, fixture), 'utf8');
+}
 
-    const requestedAppIds = [];
+// Serves fixture pages for one origin and blocks every other request, so the
+// tests never touch the network.
+// origin:      e.g. 'https://store.steampowered.com'
+// fixturesDir: subfolder of tests/fixtures
+// pages:       { '/path/': 'file.html' }, matched by pathname
+// handle:      optional (route, url) => promise | undefined, called first;
+//              return a promise to take over the request (APIs, form posts)
+async function MockSite(page, { origin, fixturesDir, pages, handle }) {
 
-    await page.route('https://store.steampowered.com/**', route => {
+    const host = new URL(origin).host;
+
+    await page.route(url => url.host !== host, route => route.abort());
+
+    await page.route(url => url.host === host, route => {
 
         const url = new URL(route.request().url());
 
-        if (url.pathname === '/api/appdetails') {
-            const appId = url.searchParams.get('appids');
-            requestedAppIds.push(appId);
-
-            const categories = iapAppIds.includes(appId)
-                ? [{ id: 2, description: 'Single-player' }, { id: IAP_CATEGORY_ID, description: 'In-App Purchases' }]
-                : [{ id: 2, description: 'Single-player' }];
-
-            return route.fulfill({
-                contentType: 'application/json',
-                body: JSON.stringify({ [appId]: { success: true, data: { categories } } }),
-            });
+        if (handle) {
+            const handled = handle(route, url);
+            if (handled) {
+                return handled;
+            }
         }
 
         const fixture = pages[url.pathname];
@@ -66,14 +68,9 @@ async function MockSteam(page, { pages, iapAppIds = [] }) {
 
         return route.fulfill({
             contentType: 'text/html; charset=utf-8',
-            body: fs.readFileSync(path.join(FIXTURES_DIR, fixture), 'utf8'),
+            body: ReadFixture(fixturesDir, fixture),
         });
     });
-
-    // Fixtures must not depend on anything outside the mocked store
-    await page.route(url => !url.hostname.endsWith('store.steampowered.com'), route => route.abort());
-
-    return requestedAppIds;
 }
 
 // Collects uncaught errors and console errors of the page
@@ -91,4 +88,18 @@ function TrackErrors(page) {
     return errors;
 }
 
-module.exports = { InjectUserscript, MockSteam, TrackErrors, ReadUserscript };
+// Collects console.log lines of the page that start with prefix
+function TrackLog(page, prefix) {
+
+    const lines = [];
+
+    page.on('console', message => {
+        if (message.text().startsWith(prefix)) {
+            lines.push(message.text());
+        }
+    });
+
+    return lines;
+}
+
+module.exports = { InjectUserscript, MockSite, ReadUserscript, TrackErrors, TrackLog };

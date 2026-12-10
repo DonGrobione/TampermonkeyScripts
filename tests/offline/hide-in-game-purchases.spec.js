@@ -2,7 +2,8 @@
 // with a mocked appdetails API
 
 const { test, expect } = require('@playwright/test');
-const { InjectUserscript, MockSteam, TrackErrors } = require('../helpers/userscript');
+const { InjectUserscript, TrackErrors } = require('../helpers/userscript');
+const { MockSteam } = require('../helpers/steam');
 
 // HIDEIAP_SCRIPT allows running the tests against a modified copy, e.g. to
 // check that a test really catches a regression

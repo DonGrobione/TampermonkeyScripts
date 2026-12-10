@@ -1,5 +1,5 @@
 // Playwright configuration for the userscript tests.
-// offline: fixture pages with a mocked Steam API (reproducible)
+// offline: all scripts against fixture pages with mocked APIs (reproducible)
 // live:    smoke test against the real Steam store (needs internet)
 
 const { defineConfig, devices } = require('@playwright/test');

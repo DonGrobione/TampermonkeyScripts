@@ -21,10 +21,12 @@ The script keeps itself up to date automatically via the `@updateURL`/`@download
 
 ## Tests
 
-[tests/](tests/) contains [Playwright](https://playwright.dev/) tests that load a script into Chromium without Tampermonkey (a small `GM_*` shim stands in for it). Currently covered: `HideInGamePurchases.user.js`.
+[tests/](tests/) contains [Playwright](https://playwright.dev/) tests that load a script into Chromium without Tampermonkey (a small `GM_*` shim stands in for it).
 
-- `offline`: fixture pages with a mocked Steam API, reproducible
-- `live`: smoke test against the real Steam store, needs internet
+- `offline`: every script, against fixture pages in [tests/fixtures/](tests/fixtures/) (one folder per site) with mocked APIs; no network access, reproducible
+- `live`: smoke test of `HideInGamePurchases.user.js` against the real Steam store, needs internet
+
+[tests/helpers/userscript.js](tests/helpers/userscript.js) holds the generic parts (injecting a script, serving fixtures for a site); site-specific mocks go next to it, like [tests/helpers/steam.js](tests/helpers/steam.js).
 
 Run them in the Dev Container (*Dev Containers: Reopen in Container*, then `npm test --prefix tests`), or directly with Docker:
 

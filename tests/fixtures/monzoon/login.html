@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Minimal copy of the Monzoon guest WiFi landing page: the connect button
+     stays disabled until the terms checkbox is ticked, and the page's own
+     toggleTOS() throws because it expects an element the new page lacks -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Guest WiFi</title>
+    <script>
+        window.__toggleTOSCalls = 0;
+        function toggleTOS() {
+            window.__toggleTOSCalls++;
+            document.getElementById('tosHint').style.display = 'none';
+        }
+    </script>
+</head>
+<body>
+    <main id="content">
+        <h1>Welcome to the guest WiFi</h1>
+        <form id="loginform" method="post" action="/login">
+            <input type="hidden" name="zone" value="guest">
+            <label>
+                <input type="checkbox" id="accTOS" name="accTOS">
+                I accept the terms of service
+            </label>
+            <button type="submit" id="connectBu" disabled>Connect</button>
+        </form>
+    </main>
+</body>
+</html>

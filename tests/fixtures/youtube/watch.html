@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- Stand-in for a YouTube watch page. The real player API is replaced by a
+     fake that tests set up with CreateFakePlayer(); window.__ytCalls records
+     every quality change the userscript makes -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Video - YouTube</title>
+    <script>
+        window.__ytCalls = [];
+
+        window.CreateFakePlayer = function (config) {
+
+            const state = Object.assign({
+                videoId: 'video1',
+                levels: ['hd1080', 'hd720', 'large', 'medium', 'small', 'tiny', 'auto'],
+                qualityData: [],
+                quality: 'auto',
+                ad: false,
+            }, config);
+
+            const player = document.getElementById('movie_player');
+            const listeners = [];
+            const nativeAddEventListener = player.addEventListener.bind(player);
+
+            player.getAvailableQualityLevels = () => state.levels.slice();
+            player.getAvailableQualityData = () => state.qualityData.map(entry => Object.assign({}, entry));
+            player.getVideoData = () => ({ video_id: state.videoId });
+            player.getPlaybackQuality = () => state.quality;
+            player.setPlaybackQualityRange = (...args) => {
+                window.__ytCalls.push(['setPlaybackQualityRange', ...args]);
+                state.quality = args[1];
+            };
+            player.setPlaybackQuality = quality => {
+                window.__ytCalls.push(['setPlaybackQuality', quality]);
+                state.quality = quality;
+            };
+
+            // Like the real player: onStateChange is a player API event
+            player.addEventListener = (type, listener, options) => {
+                if (type === 'onStateChange') {
+                    listeners.push(listener);
+                } else {
+                    nativeAddEventListener(type, listener, options);
+                }
+            };
+
+            player.classList.toggle('ad-showing', state.ad);
+
+            // Test controls
+            window.__ytPlayer = {
+                load: changes => Object.assign(state, changes),
+                setAd: ad => player.classList.toggle('ad-showing', ad),
+                fireStateChange: value => listeners.forEach(listener => listener(value)),
+                listenerCount: () => listeners.length,
+            };
+        };
+    </script>
+</head>
+<body>
+    <div id="player-container">
+        <div id="movie_player" class="html5-video-player"></div>
+    </div>
+</body>
+</html>
