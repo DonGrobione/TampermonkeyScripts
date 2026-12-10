@@ -1,2 +1,7 @@
 # Visual Studio Code
 .vscode/
+
+# Playwright tests
+tests/node_modules/
+tests/test-results/
+tests/playwright-report/

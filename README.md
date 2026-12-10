@@ -19,6 +19,24 @@ A collection of my [Tampermonkey](https://www.tampermonkey.net/) userscripts.
 
 The script keeps itself up to date automatically via the `@updateURL`/`@downloadURL` metadata directives, as long as the repository stays public.
 
+## Tests
+
+[tests/](tests/) contains [Playwright](https://playwright.dev/) tests that load a script into Chromium without Tampermonkey (a small `GM_*` shim stands in for it). Currently covered: `HideInGamePurchases.user.js`.
+
+- `offline`: fixture pages with a mocked Steam API, reproducible
+- `live`: smoke test against the real Steam store, needs internet
+
+Run them in the Dev Container (*Dev Containers: Reopen in Container*, then `npm test --prefix tests`), or directly with Docker:
+
+```sh
+docker run --rm --ipc=host \
+  -v "$PWD:/work" -v tm-tests-node_modules:/work/tests/node_modules \
+  -w /work/tests mcr.microsoft.com/playwright:v1.65.2-noble \
+  sh -c "npm ci && npx playwright test"
+```
+
+Add `--project=offline` or `--project=live` to run only one set. Screenshots of the live run end up in `tests/test-results/`.
+
 ## Legal Notice / Impressum
 
 This is a **private, non-commercial hobby project**. It is **not affiliated with or endorsed by** any company, website, or organization mentioned in or used by these scripts.

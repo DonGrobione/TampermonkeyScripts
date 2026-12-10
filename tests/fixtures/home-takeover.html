@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<!-- Reduced copy of the Steam home page structure with a takeover ad
+     (markup taken from store.steampowered.com, December 2026) -->
+<head>
+    <meta charset="utf-8">
+    <title>Steam home (fixture)</title>
+    <style>
+        body { margin: 0; background: #1b2838; color: #fff; }
+        .menu_takeover_background img { width: 100%; height: 40px; display: block; }
+        .home_page_body_ctn { position: relative; }
+        .fullscreen-bg { position: absolute; z-index: 1; width: 100%; overflow: hidden; height: 450px; }
+        .page_background_holder { position: absolute; width: 100%; height: 450px; background: #335; }
+        .home_page_takeover_link { position: relative; z-index: 2; }
+        .home_page_takeover_sizer { display: block; height: 450px; }
+        .tile { display: inline-block; width: 200px; height: 100px; margin: 4px; background: #234; }
+    </style>
+</head>
+<body>
+    <div class="menu_takeover_background"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>
+
+    <div class="home_page_body_ctn has_takeover">
+        <div class="store_bg_overlay"><div class="gradient_left"></div><div class="gradient_right"></div></div>
+
+        <div id="takeover_videos" class="fullscreen-bg" style="max-height: 450px;">
+            <div class="promo_link" style="display: block;">
+                <video loop muted playsinline preload="none" id="home_video_desktop" class="fullscreen-bg__video"></video>
+            </div>
+        </div>
+
+        <div class="static_takeover_ctn">
+            <div class="page_background_holder" style="max-height: 450px;"></div>
+            <div class="page_background_holder_mobile" style="max-height: 350px;"></div>
+        </div>
+
+        <div class="home_page_takeover_link">
+            <a class="home_page_takeover_sizer ds_no_flags" data-ds-appid="230410"
+               href="https://store.steampowered.com/app/230410/Warframe/" style="max-height: 450px;">
+                <img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+            </a>
+        </div>
+
+        <div class="main_content_ctn" id="main_content">
+            <a class="tile" id="tile_iap" data-ds-appid="1001" href="https://store.steampowered.com/app/1001/">IAP game</a>
+            <a class="tile" id="tile_clean" data-ds-appid="1002" href="https://store.steampowered.com/app/1002/">Clean game</a>
+            <a class="tile" id="tile_bundle" data-ds-appid="1001,1003" href="https://store.steampowered.com/bundle/1/">Bundle</a>
+            <div class="tile" id="tile_outer" data-ds-appid="1004">
+                <a id="tile_inner" data-ds-appid="1004" href="https://store.steampowered.com/app/1004/">Nested IAP game</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

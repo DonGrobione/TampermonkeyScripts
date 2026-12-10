@@ -1,0 +1,13 @@
+{
+  "name": "tampermonkey-scripts-tests",
+  "private": true,
+  "description": "Playwright tests for the userscripts in this repository",
+  "scripts": {
+    "test": "playwright test",
+    "test:offline": "playwright test --project=offline",
+    "test:live": "playwright test --project=live"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
