@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         Steam Hide In-Game Purchases
 // @namespace    local.steam.hideingamepurchases
-// @version      1.2.0
+// @version      1.3.0
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
 // @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
-// @description  Hides (or dims) games with in-game purchases on the Steam store and warns on their store pages
+// @description  Hides (or dims) games with in-game purchases on the Steam store, warns on their store pages and can add them to your Steam ignore list
 // @match        https://store.steampowered.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -36,6 +36,8 @@
 
     const CACHE_KEY = 'iapCache';
     const MODE_KEY = 'mode';
+    const AUTO_IGNORE_KEY = 'autoIgnore';
+    const AUTO_IGNORED_KEY = 'autoIgnored';
 
     // 'hide' removes matching games from view, 'dim' only fades and tags them
     const MODES = ['hide', 'dim'];
@@ -60,6 +62,9 @@
     if (!MODES.includes(mode)) {
         mode = 'hide';
     }
+
+    // Opt-in: adds detected games to the Steam account's ignore list
+    let autoIgnore = GM_getValue(AUTO_IGNORE_KEY, false) === true;
 
     // ---------------------------------------------------------------------
     // Cache
@@ -216,6 +221,166 @@
     }
 
     // ---------------------------------------------------------------------
+    // Auto-ignore (Steam account ignore list)
+    // ---------------------------------------------------------------------
+
+    // { [appId]: timestamp } of games this script already ignored. Kept
+    // forever, so every game is sent to Steam only once
+    const autoIgnored = GM_getValue(AUTO_IGNORED_KEY, {});
+    let autoIgnoredSaveTimer = null;
+
+    const ignoreQueue = [];
+    const ignoreQueued = new Set();
+    let ignoreQueueRunning = false;
+
+    // Loaded once per page: { owned, wishlist, ignored } sets, or null if
+    // the user is not logged in
+    let userDataPromise = null;
+    let loggedOutNotified = false;
+
+    function MaybeAutoIgnore(appId) {
+
+        if (!autoIgnore || autoIgnored[appId] || ignoreQueued.has(appId)) {
+            return;
+        }
+
+        ignoreQueued.add(appId);
+        ignoreQueue.push(appId);
+        RunIgnoreQueue();
+    }
+
+    function RecordAutoIgnored(appId) {
+
+        autoIgnored[appId] = Date.now();
+
+        clearTimeout(autoIgnoredSaveTimer);
+        autoIgnoredSaveTimer = setTimeout(() => GM_setValue(AUTO_IGNORED_KEY, autoIgnored), 2000);
+    }
+
+    function GetSessionId() {
+
+        const match = document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/);
+
+        return match ? decodeURIComponent(match[1]) : null;
+    }
+
+    function LoadUserData() {
+
+        if (!userDataPromise) {
+            userDataPromise = FetchUserData().catch(error => {
+                console.error(`${LOG_PREFIX} Could not load Steam user data, auto-ignore is paused:`, error);
+                return null;
+            });
+        }
+
+        return userDataPromise;
+    }
+
+    async function FetchUserData() {
+
+        const response = await fetch('/dynamicstore/userdata/', { credentials: 'same-origin' });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const json = await response.json();
+
+        // Logged-out users get an empty object without these lists
+        if (!json || !Array.isArray(json.rgOwnedApps)) {
+            return null;
+        }
+
+        const ToSet = list => new Set((list || []).map(String));
+
+        return {
+            owned: ToSet(json.rgOwnedApps),
+            wishlist: ToSet(json.rgWishlist),
+            // rgIgnoredApps is an object { [appId]: reason }
+            ignored: new Set(Object.keys(json.rgIgnoredApps || {})),
+        };
+    }
+
+    async function RunIgnoreQueue() {
+
+        if (ignoreQueueRunning) {
+            return;
+        }
+
+        ignoreQueueRunning = true;
+
+        const sessionId = GetSessionId();
+        const userData = sessionId ? await LoadUserData() : null;
+
+        if (!userData) {
+            if (!loggedOutNotified) {
+                loggedOutNotified = true;
+                console.log(`${LOG_PREFIX} Not logged in, auto-ignore skipped`);
+            }
+            ignoreQueue.length = 0;
+            ignoreQueueRunning = false;
+            return;
+        }
+
+        while (ignoreQueue.length > 0) {
+
+            const appId = ignoreQueue[0];
+
+            if (userData.owned.has(appId) || userData.wishlist.has(appId)) {
+                ignoreQueue.shift();
+                continue;
+            }
+
+            if (userData.ignored.has(appId)) {
+                RecordAutoIgnored(appId);
+                ignoreQueue.shift();
+                continue;
+            }
+
+            try {
+                await PostIgnore(sessionId, appId);
+                userData.ignored.add(appId);
+                RecordAutoIgnored(appId);
+                console.log(`${LOG_PREFIX} Auto-ignored app ${appId}`);
+            }
+            catch (error) {
+                if (error.rateLimited) {
+                    console.warn(`${LOG_PREFIX} Ignore rate limited, pausing for ${RATE_LIMIT_BACKOFF_MILLISECONDS / 1000}s`);
+                    await Wait(RATE_LIMIT_BACKOFF_MILLISECONDS);
+                    continue;
+                }
+
+                console.error(`${LOG_PREFIX} Could not ignore app ${appId}:`, error);
+            }
+
+            ignoreQueue.shift();
+            await Wait(REQUEST_DELAY_MILLISECONDS);
+        }
+
+        ignoreQueueRunning = false;
+    }
+
+    async function PostIgnore(sessionId, appId) {
+
+        const response = await fetch('/recommended/ignorerecommendation/', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: new URLSearchParams({ sessionid: sessionId, appid: appId, remove: '0' }),
+        });
+
+        if (response.status === 429) {
+            const error = new Error('Rate limited');
+            error.rateLimited = true;
+            throw error;
+        }
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Store listings
     // ---------------------------------------------------------------------
 
@@ -280,7 +445,7 @@
             // Cached results are applied right away to avoid flicker
             const cached = GetCachedResult(appId);
             if (cached !== undefined) {
-                ApplyResult(item, cached);
+                ApplyResult(item, appId, cached);
                 continue;
             }
 
@@ -293,14 +458,16 @@
         const appId = item.getAttribute('data-ds-appid');
         const hasIap = await LookupApp(appId);
 
-        ApplyResult(item, hasIap);
+        ApplyResult(item, appId, hasIap);
     }
 
-    function ApplyResult(item, hasIap) {
+    function ApplyResult(item, appId, hasIap) {
 
         if (hasIap !== true) {
             return;
         }
+
+        MaybeAutoIgnore(appId);
 
         item.classList.add(mode === 'hide' ? HIDDEN_CLASS : DIMMED_CLASS);
     }
@@ -420,8 +587,14 @@
 
     function ApplyLinkResult(link, appId, hasIap) {
 
+        if (hasIap !== true) {
+            return;
+        }
+
+        MaybeAutoIgnore(appId);
+
         // The link may have been re-rendered for another game meanwhile
-        if (hasIap !== true || !link.isConnected || GetLinkAppId(link) !== appId) {
+        if (!link.isConnected || GetLinkAppId(link) !== appId) {
             return;
         }
 
@@ -496,6 +669,10 @@
 
         takeoverHasIap = await LookupApp(appId) === true;
 
+        if (takeoverHasIap) {
+            MaybeAutoIgnore(appId);
+        }
+
         ApplyTakeoverResult(takeoverHasIap);
     }
 
@@ -535,6 +712,7 @@
         }
 
         SetCachedResult(match[1], true);
+        MaybeAutoIgnore(match[1]);
 
         const target = document.querySelector('.apphub_AppName')
             || document.querySelector('.page_title_area');
@@ -624,6 +802,24 @@
             }
         );
 
+        GM_registerMenuCommand(
+            `Auto-ignore on Steam: ${autoIgnore ? 'On' : 'Off'} (click to toggle)`,
+            () => {
+                if (!autoIgnore && !confirm(
+                    'Steam Hide In-Game Purchases: turn on auto-ignore?\n\n'
+                    + 'Every game found with in-game purchases is added to your Steam account\'s ignore list '
+                    + '(games you own or wishlisted are skipped). You can undo this per game on Steam.'
+                )) {
+                    return;
+                }
+
+                autoIgnore = !autoIgnore;
+                GM_setValue(AUTO_IGNORE_KEY, autoIgnore);
+                console.log(`${LOG_PREFIX} Auto-ignore switched ${autoIgnore ? 'on' : 'off'}`);
+                alert(`Steam Hide In-Game Purchases: auto-ignore is now ${autoIgnore ? 'on' : 'off'}.\nReload the page to apply it and update this menu label.`);
+            }
+        );
+
         GM_registerMenuCommand('Clear lookup cache', () => {
             for (const appId of Object.keys(cache)) {
                 delete cache[appId];
@@ -637,7 +833,7 @@
     // Start
     // ---------------------------------------------------------------------
 
-    console.log(`${LOG_PREFIX} Started (mode: ${mode})`);
+    console.log(`${LOG_PREFIX} Started (mode: ${mode}, auto-ignore: ${autoIgnore ? 'on' : 'off'})`);
 
     PruneCache();
     InjectStyles();

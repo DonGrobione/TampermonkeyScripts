@@ -31,15 +31,21 @@ const DIMMED_CLASS = 'tm-steam-iap-dimmed';
 const TAKEOVER_HIDDEN_CLASS = 'tm-steam-iap-takeover-hidden';
 const TAKEOVER_DIMMED_CLASS = 'tm-steam-iap-takeover-dimmed';
 
-async function OpenPage(page, pathname, { iapAppIds = [], values = {} } = {}) {
+// sessionId: sets Steam's sessionid cookie (only needed for auto-ignore)
+async function OpenPage(page, pathname, { iapAppIds = [], values = {}, userData, sessionId } = {}) {
 
-    const requestedAppIds = await MockSteam(page, { pages: PAGES, iapAppIds });
+    const ignorePosts = [];
+    const requestedAppIds = await MockSteam(page, { pages: PAGES, iapAppIds, userData, ignorePosts });
     const errors = TrackErrors(page);
+
+    if (sessionId) {
+        await page.context().addCookies([{ name: 'sessionid', value: sessionId, url: STORE }]);
+    }
 
     await page.goto(STORE + pathname, { waitUntil: 'load' });
     await InjectUserscript(page, { script: SCRIPT, values });
 
-    return { requestedAppIds, errors };
+    return { requestedAppIds, ignorePosts, errors };
 }
 
 test.describe('home page takeover', () => {
@@ -224,5 +230,125 @@ test.describe('React category page', () => {
         await expect(page.locator('#list')).not.toHaveClass(new RegExp(HIDDEN_CLASS));
 
         expect(errors).toEqual([]);
+    });
+});
+
+test.describe('auto-ignore', () => {
+
+    const SESSION_ID = 'test-session-123';
+    const LOGGED_IN = { rgOwnedApps: [], rgWishlist: [], rgIgnoredApps: {} };
+
+    test('is off by default and ignores nothing', async ({ page }) => {
+
+        const { requestedAppIds, ignorePosts, errors } = await OpenPage(page, '/', {
+            iapAppIds: ['230410', '1001', '1004'],
+            userData: LOGGED_IN,
+            sessionId: SESSION_ID,
+        });
+
+        await expect(page.locator('#tile_iap')).toHaveClass(new RegExp(HIDDEN_CLASS));
+        await expect.poll(() => requestedAppIds.includes('1002')).toBe(true);
+        await page.waitForTimeout(500);
+
+        expect(ignorePosts).toEqual([]);
+        expect(errors).toEqual([]);
+    });
+
+    test('adds games with IAP to the Steam ignore list', async ({ page }) => {
+
+        const { requestedAppIds, ignorePosts, errors } = await OpenPage(page, '/', {
+            iapAppIds: ['230410', '1001', '1004'],
+            values: { mode: 'hide', autoIgnore: true },
+            userData: LOGGED_IN,
+            sessionId: SESSION_ID,
+        });
+
+        await expect.poll(() => ignorePosts.map(post => post.appid).sort()).toEqual(['1001', '1004', '230410']);
+        await expect.poll(() => requestedAppIds.includes('1002')).toBe(true);
+        await page.waitForTimeout(500);
+
+        for (const post of ignorePosts) {
+            expect(post).toMatchObject({ method: 'POST', sessionid: SESSION_ID, remove: '0' });
+        }
+
+        // Clean games are never ignored, no game is sent twice
+        expect(ignorePosts.map(post => post.appid)).not.toContain('1002');
+        expect(ignorePosts.length).toBe(3);
+
+        // Remembered, so the next page load does not send them again
+        await expect.poll(() => page.evaluate(() => Object.keys(window.__gmStore.autoIgnored || {}).sort()))
+            .toEqual(['1001', '1004', '230410']);
+
+        expect(errors).toEqual([]);
+    });
+
+    test('ignores the game of an app page with IAP', async ({ page }) => {
+
+        const { ignorePosts } = await OpenPage(page, '/app/230410/Warframe/', {
+            values: { autoIgnore: true },
+            userData: LOGGED_IN,
+            sessionId: SESSION_ID,
+        });
+
+        await expect.poll(() => ignorePosts.map(post => post.appid)).toEqual(['230410']);
+    });
+
+    test('skips owned, wishlisted, already ignored and remembered games', async ({ page }) => {
+
+        const { requestedAppIds, ignorePosts, errors } = await OpenPage(page, '/', {
+            iapAppIds: ['230410', '1001', '1004'],
+            values: { autoIgnore: true, autoIgnored: { 230410: Date.now() } },
+            userData: { rgOwnedApps: [1001], rgWishlist: [1004], rgIgnoredApps: {} },
+            sessionId: SESSION_ID,
+        });
+
+        await expect.poll(() => requestedAppIds.includes('1002')).toBe(true);
+        await page.waitForTimeout(1000);
+
+        expect(ignorePosts).toEqual([]);
+        expect(errors).toEqual([]);
+    });
+
+    test('games Steam already ignores are remembered without a request', async ({ page }) => {
+
+        const { ignorePosts } = await OpenPage(page, '/app/230410/Warframe/', {
+            values: { autoIgnore: true },
+            userData: { ...LOGGED_IN, rgIgnoredApps: { 230410: 0 } },
+            sessionId: SESSION_ID,
+        });
+
+        await expect.poll(() => page.evaluate(() => Object.keys(window.__gmStore.autoIgnored || {})))
+            .toEqual(['230410']);
+        expect(ignorePosts).toEqual([]);
+    });
+
+    test('does nothing when logged out', async ({ page }) => {
+
+        const { ignorePosts, errors } = await OpenPage(page, '/app/230410/Warframe/', {
+            values: { autoIgnore: true },
+        });
+
+        await expect(page.locator('.tm-steam-iap-banner')).toHaveCount(1);
+        await page.waitForTimeout(500);
+
+        expect(ignorePosts).toEqual([]);
+        expect(errors).toEqual([]);
+    });
+
+    test('the menu command toggles the setting after confirmation', async ({ page }) => {
+
+        await OpenPage(page, '/app/1002/Clean_Game/');
+
+        page.on('dialog', dialog => dialog.accept());
+
+        const Toggle = () => page.evaluate(
+            () => window.__gmMenu.find(entry => entry.name.startsWith('Auto-ignore')).callback()
+        );
+
+        await Toggle();
+        expect(await page.evaluate(() => window.__gmStore.autoIgnore)).toBe(true);
+
+        await Toggle();
+        expect(await page.evaluate(() => window.__gmStore.autoIgnore)).toBe(false);
     });
 });

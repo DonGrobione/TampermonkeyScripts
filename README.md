@@ -8,7 +8,7 @@ A collection of my [Tampermonkey](https://www.tampermonkey.net/) userscripts.
 |---|---|---|
 | [GuestWiFiAutologin.user.js](Audi/GuestWiFiAutologin.user.js) | Automatically accepts the TOS checkbox and submits the login form on the Monzoon guest WiFi captive portal (deployed at Audi sites) | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/Audi/GuestWiFiAutologin.user.js) |
 | [HighestQuality.user.js](YouTube/HighestQuality.user.js) | Automatically selects the highest available video quality on YouTube | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/YouTube/HighestQuality.user.js) |
-| [HideInGamePurchases.user.js](Steam/HideInGamePurchases.user.js) | Hides (or dims) games with in-game purchases on the Steam store and shows a warning on their store pages | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/Steam/HideInGamePurchases.user.js) |
+| [HideInGamePurchases.user.js](Steam/HideInGamePurchases.user.js) | Hides (or dims) games with in-game purchases on the Steam store and shows a warning on their store pages. Optional (off by default, Tampermonkey menu "Auto-ignore on Steam"): adds every such game to your Steam ignore list, skipping games you own or wishlisted | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/Steam/HideInGamePurchases.user.js) |
 | [ESP-Portal_name.user.js](ESP-Portal/ESP-Portal_name.user.js) | Sets a fixed window title on esp-portal.com so KeePass Auto-Type can reliably identify the window | [Install](https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/ESP-Portal/ESP-Portal_name.user.js) |
 
 ## Installation
