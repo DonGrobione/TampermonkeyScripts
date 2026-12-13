@@ -1,0 +1,138 @@
+// Offline tests for MangaDex/HideDropped.user.js against a stand-in for the
+// MangaDex latest updates list, with a mocked reading status API
+
+const { test, expect } = require('@playwright/test');
+const { InjectUserscript, MockSite, TrackErrors } = require('../helpers/userscript');
+
+const SCRIPT = 'MangaDex/HideDropped.user.js';
+
+const ORIGIN = 'https://mangadex.org';
+const API_HOST = 'api.mangadex.org';
+const TOKEN = 'test-access-token';
+
+const DROPPED_ID = '11111111-1111-4111-8111-111111111111';
+const READING_ID = '22222222-2222-4222-8222-222222222222';
+const OTHER_ID = '33333333-3333-4333-8333-333333333333';
+
+// loggedIn: puts an OIDC user object with an access token into localStorage
+// values:   initial GM storage
+async function OpenLatest(page, { loggedIn = true, values = {}, path = '/titles/latest' } = {}) {
+
+    await MockSite(page, {
+        origin: ORIGIN,
+        fixturesDir: 'mangadex',
+        pages: { '/titles/latest': 'latest.html', '/title/other': 'latest.html' },
+    });
+
+    const apiRequests = [];
+
+    // Registered after MockSite, so it takes precedence over its blocking route
+    await page.route(url => url.host === API_HOST, route => {
+
+        const request = route.request();
+        apiRequests.push({ url: request.url(), authorization: request.headers()['authorization'] });
+
+        const headers = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Headers': 'authorization' };
+
+        if (request.method() === 'OPTIONS') {
+            return route.fulfill({ status: 204, headers });
+        }
+
+        if (request.headers()['authorization'] !== `Bearer ${TOKEN}`) {
+            return route.fulfill({ status: 401, headers, contentType: 'application/json', body: '{"result":"error"}' });
+        }
+
+        return route.fulfill({
+            headers,
+            contentType: 'application/json',
+            body: JSON.stringify({ result: 'ok', statuses: { [DROPPED_ID]: 'dropped' } }),
+        });
+    });
+
+    const errors = TrackErrors(page);
+
+    await page.goto(ORIGIN + path, { waitUntil: 'load' });
+
+    if (loggedIn) {
+        await page.evaluate(token => {
+            localStorage.setItem('oidc.user:https://auth.mangadex.org/realms/mangadex:mangadex-frontend-stable', JSON.stringify({
+                access_token: token,
+                expires_at: Math.floor(Date.now() / 1000) + 900,
+            }));
+        }, TOKEN);
+    }
+
+    await InjectUserscript(page, { script: SCRIPT, values });
+
+    return { errors, apiRequests };
+}
+
+test('hides the whole entry of a dropped title, keeps the others', async ({ page }) => {
+
+    const { errors, apiRequests } = await OpenLatest(page);
+
+    await expect(page.locator('#group-dropped')).toBeHidden();
+    await expect(page.locator('#group-reading')).toBeVisible();
+    await expect(page.locator('#group-other')).toBeVisible();
+    await expect(page.locator('#feed')).toBeVisible();
+
+    expect(apiRequests.filter(request => request.authorization).map(request => request.url))
+        .toEqual(['https://api.mangadex.org/manga/status?status=dropped']);
+    expect(errors).toEqual([]);
+
+    const stored = await page.evaluate(() => window.__gmStore.dropped.ids);
+    expect(stored).toEqual([DROPPED_ID]);
+});
+
+test('dim mode fades the entry instead of hiding it', async ({ page }) => {
+
+    await OpenLatest(page, { values: { mode: 'dim' } });
+
+    const group = page.locator('#group-dropped');
+    await expect(group).toHaveClass(/tm-mangadex-dropped-dimmed/);
+    await expect(group).toBeVisible();
+});
+
+test('uses the stored list without a login and without asking the API', async ({ page }) => {
+
+    const { apiRequests } = await OpenLatest(page, {
+        loggedIn: false,
+        values: { dropped: { ids: [OTHER_ID], t: Date.now() } },
+    });
+
+    await expect(page.locator('#group-other')).toBeHidden();
+    await expect(page.locator('#group-dropped')).toBeVisible();
+    expect(apiRequests).toEqual([]);
+});
+
+test('refreshes a stale stored list and restores titles no longer dropped', async ({ page }) => {
+
+    await OpenLatest(page, { values: { dropped: { ids: [READING_ID], t: 0 } } });
+
+    await expect(page.locator('#group-dropped')).toBeHidden();
+    await expect(page.locator('#group-reading')).toBeVisible();
+});
+
+test('handles entries added later', async ({ page }) => {
+
+    await OpenLatest(page);
+    await expect(page.locator('#group-dropped')).toBeHidden();
+
+    await page.evaluate(id => {
+        const group = document.createElement('div');
+        group.id = 'group-late';
+        group.innerHTML = `<a href="/title/${id}/dropped-manga">Dropped Manga</a><div><a href="/chapter/x">Ch. 12</a></div>`;
+        document.getElementById('feed').append(group);
+    }, DROPPED_ID);
+
+    await expect(page.locator('#group-late')).toBeHidden();
+    await expect(page.locator('#group-reading')).toBeVisible();
+});
+
+test('does nothing outside the latest updates list', async ({ page }) => {
+
+    await OpenLatest(page, { path: '/title/other' });
+    await page.waitForTimeout(500);
+
+    await expect(page.locator('#group-dropped')).toBeVisible();
+});
