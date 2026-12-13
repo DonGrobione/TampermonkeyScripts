@@ -136,3 +136,54 @@ test('does nothing outside the latest updates list', async ({ page }) => {
 
     await expect(page.locator('#group-dropped')).toBeVisible();
 });
+
+test('uses GM_xmlhttpRequest, which passes the bot check a fetch does not', async ({ page }) => {
+
+    // The API stand-in answers 403 (bot check) unless the request carries a
+    // marker header that only the GM_xmlhttpRequest stand-in adds
+    await MockSite(page, {
+        origin: ORIGIN,
+        fixturesDir: 'mangadex',
+        pages: { '/titles/latest': 'latest.html' },
+    });
+
+    await page.route(url => url.host === API_HOST, route => {
+
+        const request = route.request();
+        const headers = {
+            'Access-Control-Allow-Origin': ORIGIN,
+            'Access-Control-Allow-Headers': 'authorization, x-test-gm',
+        };
+
+        if (request.method() === 'OPTIONS') {
+            return route.fulfill({ status: 204, headers });
+        }
+
+        if (request.headers()['x-test-gm'] !== '1') {
+            return route.fulfill({ status: 403, headers, body: 'Bot check' });
+        }
+
+        return route.fulfill({
+            headers,
+            contentType: 'application/json',
+            body: JSON.stringify({ result: 'ok', statuses: { [DROPPED_ID]: 'dropped' } }),
+        });
+    });
+
+    await page.goto(ORIGIN + '/titles/latest', { waitUntil: 'load' });
+
+    await page.evaluate(token => {
+        localStorage.setItem('oidc.user:test', JSON.stringify({ access_token: token }));
+
+        window.GM_xmlhttpRequest = details => {
+            fetch(details.url, { headers: { ...details.headers, 'x-test-gm': '1' } })
+                .then(async response => details.onload({ status: response.status, responseText: await response.text() }))
+                .catch(() => details.onerror());
+        };
+    }, TOKEN);
+
+    await InjectUserscript(page, { script: SCRIPT });
+
+    await expect(page.locator('#group-dropped')).toBeHidden();
+    await expect(page.locator('#group-reading')).toBeVisible();
+});

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MangaDex Hide Dropped Titles
 // @namespace    local.mangadex.hidedropped
-// @version      1.0.0
+// @version      1.0.1
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
@@ -11,6 +11,9 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
+// @connect      api.mangadex.org
 // @run-at       document-idle
 // @updateURL    https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/MangaDex/HideDropped.user.js
 // @downloadURL  https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/MangaDex/HideDropped.user.js
@@ -110,6 +113,82 @@
         return null;
     }
 
+    // The API answers fetch requests from userscripts with a bot check
+    // (HTTP 403 "Bot challenge not passed", seen in Firefox, also with the
+    // page's own fetch). GM_xmlhttpRequest passes, the page fetch is only
+    // a fallback
+    async function RequestDropped(token) {
+
+        const attempts = [];
+        if (typeof GM_xmlhttpRequest === 'function') {
+            attempts.push(['GM_xmlhttpRequest', GmRequestJson]);
+        }
+        attempts.push(['page fetch', PageFetchJson]);
+
+        let lastError = null;
+
+        for (const [name, attempt] of attempts) {
+            try {
+                return await attempt(API_URL, token);
+            }
+            catch (error) {
+                console.warn(`${LOG_PREFIX} Request via ${name} failed: ${error.message}`);
+                lastError = error;
+            }
+        }
+
+        throw lastError;
+    }
+
+    async function PageFetchJson(url, token) {
+
+        const pageWindow = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        let init = { headers: { Authorization: `Bearer ${token}` } };
+
+        // Firefox: the page cannot read objects of the userscript sandbox
+        if (typeof cloneInto === 'function') {
+            init = cloneInto(init, pageWindow);
+        }
+
+        const response = await pageWindow.fetch(url, init);
+        const text = await response.text();
+
+        return ParseResponse(response.status, text);
+    }
+
+    function GmRequestJson(url, token) {
+
+        return new Promise((resolve, reject) => {
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url,
+                headers: { Authorization: `Bearer ${token}` },
+                onload: response => {
+                    try {
+                        resolve(ParseResponse(response.status, response.responseText));
+                    }
+                    catch (error) {
+                        reject(error);
+                    }
+                },
+                onerror: () => reject(new Error('Network error')),
+                ontimeout: () => reject(new Error('Timeout')),
+                timeout: 15000,
+            });
+        });
+    }
+
+    function ParseResponse(status, text) {
+
+        if (status < 200 || status >= 300) {
+            // The body says whether it is the bot check or an API error
+            throw new Error(`HTTP ${status}: ${String(text).slice(0, 200)}`);
+        }
+
+        return JSON.parse(text);
+    }
+
     // Returns true if the list was loaded, false if not logged in or failed
     async function LoadDropped() {
 
@@ -120,15 +199,7 @@
         }
 
         try {
-            const response = await fetch(API_URL, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}`);
-            }
-
-            const json = await response.json();
+            const json = await RequestDropped(token);
 
             if (json.result !== 'ok' || !json.statuses || typeof json.statuses !== 'object') {
                 throw new Error('Unexpected response');
@@ -247,6 +318,8 @@
             return;
         }
 
+        let marked = 0;
+
         for (const link of document.querySelectorAll(TITLE_LINK_SELECTOR)) {
 
             const mangaId = GetLinkMangaId(link);
@@ -261,7 +334,13 @@
             const card = FindCard(link, mangaId);
             if (card) {
                 MarkCard(card, mangaId);
+                marked++;
             }
+        }
+
+        if (marked > 0) {
+            const total = document.querySelectorAll(`[${CARD_ATTRIBUTE}]`).length;
+            console.log(`${LOG_PREFIX} ${mode === 'hide' ? 'Hid' : 'Dimmed'} ${marked} dropped entries (${total} on this page)`);
         }
     }
 
