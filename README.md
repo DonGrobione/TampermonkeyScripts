@@ -44,10 +44,6 @@ Add `--project=offline` or `--project=live` to run only one set. Screenshots of 
 
 This is a **private, non-commercial hobby project**. It is **not affiliated with or endorsed by** any company, website, or organization mentioned in or used by these scripts.
 
-- All trademarks and product names (e.g. "Audi", "YouTube", "Steam", "MangaDex", "ESP Portal", "KeePass") belong to their respective owners and are used only to identify the sites these scripts work with.
-- Using the scripts may violate a website's terms of service or your employer's IT policies — checking this is your responsibility.
-- **Not intended for business-critical use.** No warranty; use at your own risk. The author accepts no liability for any damages.
-
 ### AI Usage
 
 This project were created with the support of AI tooling.
