@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         MangaDex Update Filter
 // @namespace    local.mangadex.hidedropped
-// @version      1.1.0
+// @version      1.2.0
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
 // @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
-// @description  Hides (or dims) titles you marked as "Dropped" in the MangaDex latest updates list
+// @description  Hides (or dims) titles you marked as "Dropped" or "Reading" in the MangaDex latest updates list
 // @match        https://mangadex.org/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -24,24 +24,29 @@
 
     const LOG_PREFIX = '[MangaDex UpdateFilter]';
 
-    const API_URL = 'https://api.mangadex.org/manga/status?status=dropped';
+    const API_URL = 'https://api.mangadex.org/manga/status';
 
-    // The dropped list is reloaded when it is older than this
+    // The title lists are reloaded when they are older than this
     const REFRESH_MILLISECONDS = 60 * 60 * 1000;
 
-    const DROPPED_KEY = 'dropped';
-    const MODE_KEY = 'mode';
+    // Filtered reading statuses. Each one has its own mode:
+    // 'hide' removes the titles from view, 'dim' only fades and tags them
+    // listKey stores { ids: [mangaId, ...], t: timestamp }
+    const FILTERS = [
+        { status: 'dropped', label: 'Dropped', menuLabel: 'Hide Mode', listKey: 'dropped', modeKey: 'mode' },
+        { status: 'reading', label: 'Reading', menuLabel: 'Reading Mode', listKey: 'reading', modeKey: 'readingMode' },
+    ];
 
-    // 'hide' removes dropped titles from view, 'dim' only fades and tags them
-    const MODES = ['hide', 'dim'];
+    const MODE_LABELS = { hide: 'Hide', dim: 'Dim' };
 
     // Pages the script works on (MangaDex is a single page app, so the
     // script runs everywhere and checks the path on every scan)
     const ACTIVE_PATHS = /^\/titles\/latest\/?$/;
 
-    const HIDDEN_CLASS = 'tm-mangadex-dropped-hidden';
-    const DIMMED_CLASS = 'tm-mangadex-dropped-dimmed';
-    const CARD_ATTRIBUTE = 'data-tm-dropped-card';
+    const HIDDEN_CLASS = 'tm-mangadex-filtered-hidden';
+    const DIMMED_CLASS = 'tm-mangadex-filtered-dimmed';
+    const CARD_ATTRIBUTE = 'data-tm-filtered-card';
+    const LABEL_ATTRIBUTE = 'data-tm-filtered-label';
 
     const TITLE_LINK_SELECTOR = 'a[href*="/title/"]';
     const TITLE_LINK_PATTERN = /^\/title\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
@@ -51,18 +56,28 @@
     // nothing is hidden (safer than hiding the whole list)
     const MAX_CARD_DEPTH = 12;
 
-    let mode = GM_getValue(MODE_KEY, 'hide');
-    if (!MODES.includes(mode)) {
-        mode = 'hide';
+    for (const filter of FILTERS) {
+
+        const mode = GM_getValue(filter.modeKey, 'hide');
+        filter.mode = mode in MODE_LABELS ? mode : 'hide';
+
+        const stored = GM_getValue(filter.listKey, null);
+        filter.ids = new Set(stored && Array.isArray(stored.ids) ? stored.ids : []);
+        filter.loadedAt = stored && stored.t ? stored.t : 0;
     }
 
-    // { ids: [mangaId, ...], t: timestamp }
-    const stored = GM_getValue(DROPPED_KEY, null);
-    let dropped = new Set(stored && Array.isArray(stored.ids) ? stored.ids : []);
-    let droppedLoadedAt = stored && stored.t ? stored.t : 0;
+    // e.g. "12 dropped, 34 reading"
+    function DescribeLists() {
+        return FILTERS.map(filter => `${filter.ids.size} ${filter.status}`).join(', ');
+    }
+
+    // The filter that applies to a title, or null if it has none
+    function GetFilter(mangaId) {
+        return FILTERS.find(filter => filter.ids.has(mangaId)) || null;
+    }
 
     // ---------------------------------------------------------------------
-    // Dropped list
+    // Title lists
     // ---------------------------------------------------------------------
 
     // MangaDex keeps the login (OpenID Connect) in the browser storage.
@@ -117,7 +132,7 @@
     // (HTTP 403 "Bot challenge not passed", seen in Firefox, also with the
     // page's own fetch). GM_xmlhttpRequest passes, the page fetch is only
     // a fallback
-    async function RequestDropped(token) {
+    async function RequestStatuses(token) {
 
         const attempts = [];
         if (typeof GM_xmlhttpRequest === 'function') {
@@ -189,31 +204,36 @@
         return JSON.parse(text);
     }
 
-    // Returns true if the list was loaded, false if not logged in or failed
-    async function LoadDropped() {
+    // Returns true if the lists were loaded, false if not logged in or failed
+    async function LoadLists() {
 
         const token = GetAccessToken();
         if (!token) {
-            console.warn(`${LOG_PREFIX} Not logged in (no access token found), using the stored list (${dropped.size} titles)`);
+            console.warn(`${LOG_PREFIX} Not logged in (no access token found), using the stored lists (${DescribeLists()})`);
             return false;
         }
 
         try {
-            const json = await RequestDropped(token);
+            const json = await RequestStatuses(token);
 
             if (json.result !== 'ok' || !json.statuses || typeof json.statuses !== 'object') {
                 throw new Error('Unexpected response');
             }
 
-            dropped = new Set(Object.keys(json.statuses));
-            droppedLoadedAt = Date.now();
-            GM_setValue(DROPPED_KEY, { ids: [...dropped], t: droppedLoadedAt });
+            const loadedAt = Date.now();
 
-            console.log(`${LOG_PREFIX} Loaded ${dropped.size} dropped titles`);
+            for (const filter of FILTERS) {
+                const ids = Object.keys(json.statuses).filter(id => json.statuses[id] === filter.status);
+                filter.ids = new Set(ids);
+                filter.loadedAt = loadedAt;
+                GM_setValue(filter.listKey, { ids, t: loadedAt });
+            }
+
+            console.log(`${LOG_PREFIX} Loaded titles: ${DescribeLists()}`);
             return true;
         }
         catch (error) {
-            console.error(`${LOG_PREFIX} Could not load the dropped list, using the stored one (${dropped.size} titles):`, error);
+            console.error(`${LOG_PREFIX} Could not load the title lists, using the stored ones (${DescribeLists()}):`, error);
             return false;
         }
     }
@@ -286,17 +306,19 @@
         return null;
     }
 
-    function MarkCard(card, mangaId) {
+    function MarkCard(card, mangaId, filter) {
 
-        card.classList.remove(HIDDEN_CLASS, DIMMED_CLASS);
-        card.classList.add(mode === 'hide' ? HIDDEN_CLASS : DIMMED_CLASS);
+        card.classList.toggle(HIDDEN_CLASS, filter.mode === 'hide');
+        card.classList.toggle(DIMMED_CLASS, filter.mode === 'dim');
         card.setAttribute(CARD_ATTRIBUTE, mangaId);
+        card.setAttribute(LABEL_ATTRIBUTE, filter.label);
     }
 
     function UnmarkCard(card) {
 
         card.classList.remove(HIDDEN_CLASS, DIMMED_CLASS);
         card.removeAttribute(CARD_ATTRIBUTE);
+        card.removeAttribute(LABEL_ATTRIBUTE);
     }
 
     function ScanPage() {
@@ -304,17 +326,23 @@
         const active = ACTIVE_PATHS.test(location.pathname);
 
         // Restore cards that left the page's scope, were reused by the
-        // front end for another title or are no longer dropped
+        // front end for another title or are no longer filtered. The others
+        // are marked again, as their status or its mode may have changed
         for (const card of document.querySelectorAll(`[${CARD_ATTRIBUTE}]`)) {
 
             const mangaId = card.getAttribute(CARD_ATTRIBUTE);
 
-            if (!active || !dropped.has(mangaId) || !GetMangaIdsWithin(card).has(mangaId)) {
+            const filter = GetFilter(mangaId);
+
+            if (!active || !filter || !GetMangaIdsWithin(card).has(mangaId)) {
                 UnmarkCard(card);
+            }
+            else {
+                MarkCard(card, mangaId, filter);
             }
         }
 
-        if (!active || dropped.size === 0) {
+        if (!active) {
             return;
         }
 
@@ -323,7 +351,8 @@
         for (const link of document.querySelectorAll(TITLE_LINK_SELECTOR)) {
 
             const mangaId = GetLinkMangaId(link);
-            if (!mangaId || !dropped.has(mangaId)) {
+            const filter = mangaId ? GetFilter(mangaId) : null;
+            if (!filter) {
                 continue;
             }
 
@@ -333,21 +362,14 @@
 
             const card = FindCard(link, mangaId);
             if (card) {
-                MarkCard(card, mangaId);
+                MarkCard(card, mangaId, filter);
                 marked++;
             }
         }
 
         if (marked > 0) {
             const total = document.querySelectorAll(`[${CARD_ATTRIBUTE}]`).length;
-            console.log(`${LOG_PREFIX} ${mode === 'hide' ? 'Hid' : 'Dimmed'} ${marked} dropped entries (${total} on this page)`);
-        }
-    }
-
-    function ReapplyMode() {
-
-        for (const card of document.querySelectorAll(`[${CARD_ATTRIBUTE}]`)) {
-            MarkCard(card, card.getAttribute(CARD_ATTRIBUTE));
+            console.log(`${LOG_PREFIX} Filtered ${marked} entries (${total} on this page)`);
         }
     }
 
@@ -371,7 +393,7 @@
                 opacity: 0.8 !important;
             }
             .${DIMMED_CLASS}::after {
-                content: 'Dropped';
+                content: attr(${LABEL_ATTRIBUTE});
                 position: absolute;
                 top: 4px;
                 right: 4px;
@@ -394,23 +416,25 @@
 
     function RegisterMenu() {
 
-        GM_registerMenuCommand(
-            `Hide Mode: ${mode === 'hide' ? 'Hide' : 'Dim'} (click to switch)`,
-            () => {
-                mode = mode === 'hide' ? 'dim' : 'hide';
-                GM_setValue(MODE_KEY, mode);
-                ReapplyMode();
-                console.log(`${LOG_PREFIX} Hide Mode switched to "${mode}"`);
-                alert(`MangaDex Update Filter: Hide Mode is now "${mode}".\nReload the page to update this menu label.`);
-            }
-        );
+        for (const filter of FILTERS) {
+            GM_registerMenuCommand(
+                `${filter.menuLabel}: ${MODE_LABELS[filter.mode]} (click to switch)`,
+                () => {
+                    filter.mode = filter.mode === 'hide' ? 'dim' : 'hide';
+                    GM_setValue(filter.modeKey, filter.mode);
+                    ScanPage();
+                    console.log(`${LOG_PREFIX} ${filter.menuLabel} switched to "${filter.mode}"`);
+                    alert(`MangaDex Update Filter: ${filter.menuLabel} is now "${MODE_LABELS[filter.mode]}".\nReload the page to update this menu label.`);
+                }
+            );
+        }
 
-        GM_registerMenuCommand('Reload dropped list', async () => {
-            const loaded = await LoadDropped();
+        GM_registerMenuCommand('Reload title lists', async () => {
+            const loaded = await LoadLists();
             ScanPage();
             alert(loaded
-                ? `MangaDex Update Filter: ${dropped.size} dropped titles loaded.`
-                : 'MangaDex Update Filter: could not load the list (logged in?). See the browser console.');
+                ? `MangaDex Update Filter: titles loaded (${DescribeLists()}).`
+                : 'MangaDex Update Filter: could not load the title lists (logged in?). See the browser console.');
         });
     }
 
@@ -418,16 +442,16 @@
     // Start
     // ---------------------------------------------------------------------
 
-    console.log(`${LOG_PREFIX} Started (mode: ${mode}, stored dropped titles: ${dropped.size})`);
+    console.log(`${LOG_PREFIX} Started (${FILTERS.map(filter => `${filter.menuLabel}: ${filter.mode}`).join(', ')}, stored titles: ${DescribeLists()})`);
 
     InjectStyles();
     RegisterMenu();
 
-    // The stored list is applied right away, a fresh one follows
+    // The stored lists are applied right away, fresh ones follow
     ScanPage();
 
-    if (Date.now() - droppedLoadedAt > REFRESH_MILLISECONDS) {
-        LoadDropped().then(ScanPage);
+    if (FILTERS.some(filter => Date.now() - filter.loadedAt > REFRESH_MILLISECONDS)) {
+        LoadLists().then(ScanPage);
     }
 
     // The list is rendered and paged client side

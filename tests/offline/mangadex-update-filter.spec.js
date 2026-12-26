@@ -45,7 +45,7 @@ async function OpenLatest(page, { loggedIn = true, values = {}, path = '/titles/
         return route.fulfill({
             headers,
             contentType: 'application/json',
-            body: JSON.stringify({ result: 'ok', statuses: { [DROPPED_ID]: 'dropped' } }),
+            body: JSON.stringify({ result: 'ok', statuses: { [DROPPED_ID]: 'dropped', [READING_ID]: 'reading', [OTHER_ID]: 'completed' } }),
         });
     });
 
@@ -69,7 +69,7 @@ async function OpenLatest(page, { loggedIn = true, values = {}, path = '/titles/
 
 test('hides the whole entry of a dropped title, keeps the others', async ({ page }) => {
 
-    const { errors, apiRequests } = await OpenLatest(page);
+    const { errors, apiRequests } = await OpenLatest(page, { values: { readingMode: 'dim' } });
 
     await expect(page.locator('#group-dropped')).toBeHidden();
     await expect(page.locator('#group-reading')).toBeVisible();
@@ -77,7 +77,7 @@ test('hides the whole entry of a dropped title, keeps the others', async ({ page
     await expect(page.locator('#feed')).toBeVisible();
 
     expect(apiRequests.filter(request => request.authorization).map(request => request.url))
-        .toEqual(['https://api.mangadex.org/manga/status?status=dropped']);
+        .toEqual(['https://api.mangadex.org/manga/status']);
     expect(errors).toEqual([]);
 
     const stored = await page.evaluate(() => window.__gmStore.dropped.ids);
@@ -89,8 +89,40 @@ test('dim mode fades the entry instead of hiding it', async ({ page }) => {
     await OpenLatest(page, { values: { mode: 'dim' } });
 
     const group = page.locator('#group-dropped');
-    await expect(group).toHaveClass(/tm-mangadex-dropped-dimmed/);
+    await expect(group).toHaveClass(/tm-mangadex-filtered-dimmed/);
     await expect(group).toBeVisible();
+});
+
+test('hides titles with the status reading by default', async ({ page }) => {
+
+    const { errors } = await OpenLatest(page);
+
+    await expect(page.locator('#group-reading')).toBeHidden();
+    await expect(page.locator('#group-dropped')).toBeHidden();
+    await expect(page.locator('#group-other')).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('Reading Mode switches between hide and dim without affecting dropped titles', async ({ page }) => {
+
+    page.on('dialog', dialog => dialog.accept());
+    await OpenLatest(page);
+
+    const reading = page.locator('#group-reading');
+    const dropped = page.locator('#group-dropped');
+    const Toggle = () => page.evaluate(() => window.__gmMenu.find(entry => entry.name.startsWith('Reading Mode:')).callback());
+
+    await expect(reading).toBeHidden();
+
+    await Toggle();
+    await expect(reading).toBeVisible();
+    await expect(reading).toHaveClass(/tm-mangadex-filtered-dimmed/);
+    await expect(reading).toHaveAttribute('data-tm-filtered-label', 'Reading');
+    await expect(dropped).toBeHidden();
+
+    await Toggle();
+    await expect(reading).toBeHidden();
+    expect(await page.evaluate(() => window.__gmStore.readingMode)).toBe('hide');
 });
 
 test('uses the stored list without a login and without asking the API', async ({ page }) => {
@@ -107,7 +139,7 @@ test('uses the stored list without a login and without asking the API', async ({
 
 test('refreshes a stale stored list and restores titles no longer dropped', async ({ page }) => {
 
-    await OpenLatest(page, { values: { dropped: { ids: [READING_ID], t: 0 } } });
+    await OpenLatest(page, { values: { readingMode: 'dim', dropped: { ids: [READING_ID], t: 0 } } });
 
     await expect(page.locator('#group-dropped')).toBeHidden();
     await expect(page.locator('#group-reading')).toBeVisible();
@@ -115,7 +147,7 @@ test('refreshes a stale stored list and restores titles no longer dropped', asyn
 
 test('handles entries added later', async ({ page }) => {
 
-    await OpenLatest(page);
+    await OpenLatest(page, { values: { readingMode: 'dim' } });
     await expect(page.locator('#group-dropped')).toBeHidden();
 
     await page.evaluate(id => {
@@ -166,7 +198,7 @@ test('uses GM_xmlhttpRequest, which passes the bot check a fetch does not', asyn
         return route.fulfill({
             headers,
             contentType: 'application/json',
-            body: JSON.stringify({ result: 'ok', statuses: { [DROPPED_ID]: 'dropped' } }),
+            body: JSON.stringify({ result: 'ok', statuses: { [DROPPED_ID]: 'dropped', [READING_ID]: 'reading', [OTHER_ID]: 'completed' } }),
         });
     });
 
@@ -182,7 +214,7 @@ test('uses GM_xmlhttpRequest, which passes the bot check a fetch does not', asyn
         };
     }, TOKEN);
 
-    await InjectUserscript(page, { script: SCRIPT });
+    await InjectUserscript(page, { script: SCRIPT, values: { readingMode: 'dim' } });
 
     await expect(page.locator('#group-dropped')).toBeHidden();
     await expect(page.locator('#group-reading')).toBeVisible();
