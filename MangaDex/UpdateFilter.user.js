@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MangaDex Update Filter
 // @namespace    local.mangadex.updatefilter
-// @version      1.2.3
+// @version      1.2.4
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
@@ -33,7 +33,7 @@
     // 'hide' removes the titles from view, 'dim' only fades and tags them
     // listKey stores { ids: [mangaId, ...], t: timestamp }
     const FILTERS = [
-        { status: 'dropped', label: 'Dropped', menuLabel: 'Dropped Titles', listKey: 'dropped', modeKey: 'mode' },
+        { status: 'dropped', label: 'Dropped', menuLabel: 'Dropped Titles', listKey: 'dropped', modeKey: 'droppedMode' },
         { status: 'reading', label: 'Reading', menuLabel: 'Reading Titles', listKey: 'reading', modeKey: 'readingMode' },
     ];
 

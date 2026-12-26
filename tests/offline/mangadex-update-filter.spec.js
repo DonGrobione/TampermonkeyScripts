@@ -86,7 +86,7 @@ test('hides the whole entry of a dropped title, keeps the others', async ({ page
 
 test('dim mode fades the entry instead of hiding it', async ({ page }) => {
 
-    await OpenLatest(page, { values: { mode: 'dim' } });
+    await OpenLatest(page, { values: { droppedMode: 'dim' } });
 
     const group = page.locator('#group-dropped');
     await expect(group).toHaveClass(/tm-mangadex-filtered-dimmed/);
