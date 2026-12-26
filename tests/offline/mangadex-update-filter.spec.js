@@ -1,10 +1,10 @@
-// Offline tests for MangaDex/HideDropped.user.js against a stand-in for the
+// Offline tests for MangaDex/UpdateFilter.user.js against a stand-in for the
 // MangaDex latest updates list, with a mocked reading status API
 
 const { test, expect } = require('@playwright/test');
 const { InjectUserscript, MockSite, TrackErrors } = require('../helpers/userscript');
 
-const SCRIPT = 'MangaDex/HideDropped.user.js';
+const SCRIPT = 'MangaDex/UpdateFilter.user.js';
 
 const ORIGIN = 'https://mangadex.org';
 const API_HOST = 'api.mangadex.org';

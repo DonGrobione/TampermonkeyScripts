@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         MangaDex Hide Dropped Titles
+// @name         MangaDex Update Filter
 // @namespace    local.mangadex.hidedropped
-// @version      1.0.1
+// @version      1.1.0
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
@@ -15,14 +15,14 @@
 // @grant        unsafeWindow
 // @connect      api.mangadex.org
 // @run-at       document-idle
-// @updateURL    https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/MangaDex/HideDropped.user.js
-// @downloadURL  https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/MangaDex/HideDropped.user.js
+// @updateURL    https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/MangaDex/UpdateFilter.user.js
+// @downloadURL  https://github.com/DonGrobione/TampermonkeyScripts/raw/refs/heads/main/MangaDex/UpdateFilter.user.js
 // ==/UserScript==
 
 (function () {
     'use strict';
 
-    const LOG_PREFIX = '[MangaDex HideDropped]';
+    const LOG_PREFIX = '[MangaDex UpdateFilter]';
 
     const API_URL = 'https://api.mangadex.org/manga/status?status=dropped';
 
@@ -395,13 +395,13 @@
     function RegisterMenu() {
 
         GM_registerMenuCommand(
-            `Mode: ${mode === 'hide' ? 'Hide' : 'Dim'} (click to switch)`,
+            `Hide Mode: ${mode === 'hide' ? 'Hide' : 'Dim'} (click to switch)`,
             () => {
                 mode = mode === 'hide' ? 'dim' : 'hide';
                 GM_setValue(MODE_KEY, mode);
                 ReapplyMode();
-                console.log(`${LOG_PREFIX} Mode switched to "${mode}"`);
-                alert(`MangaDex Hide Dropped Titles: mode is now "${mode}".\nReload the page to update this menu label.`);
+                console.log(`${LOG_PREFIX} Hide Mode switched to "${mode}"`);
+                alert(`MangaDex Update Filter: Hide Mode is now "${mode}".\nReload the page to update this menu label.`);
             }
         );
 
@@ -409,8 +409,8 @@
             const loaded = await LoadDropped();
             ScanPage();
             alert(loaded
-                ? `MangaDex Hide Dropped Titles: ${dropped.size} dropped titles loaded.`
-                : 'MangaDex Hide Dropped Titles: could not load the list (logged in?). See the browser console.');
+                ? `MangaDex Update Filter: ${dropped.size} dropped titles loaded.`
+                : 'MangaDex Update Filter: could not load the list (logged in?). See the browser console.');
         });
     }
 
