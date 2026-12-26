@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         MangaDex Update Filter
-// @namespace    local.mangadex.hidedropped
-// @version      1.2.1
+// @namespace    local.mangadex.updatefilter
+// @version      1.2.2
 // @author       DonGrobione
 // @license      AGPL-3.0-only
 // @homepageURL  https://github.com/DonGrobione/TampermonkeyScripts
 // @supportURL   https://github.com/DonGrobione/TampermonkeyScripts/issues
-// @description  Hides (or dims) titles you marked as "Dropped" or "Reading" in the MangaDex latest updates list
+// @description  Filters the MangaDex latest updates list: hides or dims titles you dropped or are already reading, each with its own toggle in the Tampermonkey menu
 // @match        https://mangadex.org/*
 // @grant        GM_getValue
 // @grant        GM_setValue
