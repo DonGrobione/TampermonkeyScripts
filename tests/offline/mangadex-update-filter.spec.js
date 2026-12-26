@@ -103,14 +103,14 @@ test('hides titles with the status reading by default', async ({ page }) => {
     expect(errors).toEqual([]);
 });
 
-test('Reading Mode switches between hide and dim without affecting dropped titles', async ({ page }) => {
+test('Reading Titles switches between hide and dim without affecting dropped titles', async ({ page }) => {
 
     page.on('dialog', dialog => dialog.accept());
     await OpenLatest(page);
 
     const reading = page.locator('#group-reading');
     const dropped = page.locator('#group-dropped');
-    const Toggle = () => page.evaluate(() => window.__gmMenu.find(entry => entry.name.startsWith('Reading Mode:')).callback());
+    const Toggle = () => page.evaluate(() => window.__gmMenu.find(entry => entry.name.startsWith('Reading Titles:')).callback());
 
     await expect(reading).toBeHidden();
 
